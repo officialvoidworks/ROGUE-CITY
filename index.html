@@ -61,7 +61,7 @@ body.selecting #mapbtn{display:none}
 <script>window.addEventListener('error', function(e){ var b = document.getElementById('boot-text'); if (b) b.textContent = 'Game load nahi hua: ' + (e.message || 'file missing'); });</script>
 <canvas id="view"></canvas>
 <div id="hud">
-  <div id="brand">ROGUE CITY<small>ISLAND 0.9</small></div>
+  <div id="brand">ROGUE CITY<small>ISLAND 0.10</small></div>
   <div id="area">Downtown LA</div>
   <span id="tools">
     <button id="mapbtn">MAP</button><button id="change">CHARACTER</button>
@@ -626,7 +626,8 @@ const DISTRICT = (() => {
         if (seen.has(key)) continue; seen.add(key);
         for (const [order, flip] of [[[0,1,2], 1], [[0,2,1], -1]]) for (const k of order) {
           const v = p[k], w = toWorld(v[0], v[2]);
-          out.push(w[0], v[1] + .03, w[1], -v[3]*flip, v[4]*flip, -v[5]*flip, v[6], v[7], v[8], 10.0);
+          const level = p.every(q => Math.abs(q[1] - p[0][1]) < 1e-6), mat = level && Math.abs(p[0][1]) < 1e-6 ? 20.0 : level && p[0][1] > .015 && p[0][1] < .03 ? 21.0 : 10.0;
+          out.push(w[0], v[1] + .03, w[1], -v[3]*flip, v[4]*flip, -v[5]*flip, v[6], v[7], v[8], mat);
         }
       }
     }
@@ -1239,6 +1240,19 @@ void main() {
     float near = exp(-length(uCameraPos - vWorldPos) * 0.006);
     baseColor = mix(vec3(0.03, 0.36, 0.48), baseColor, 0.25 + 0.75 * near);
     baseColor = mix(baseColor, foam, crest * 0.45 * near * near);
+    if (vWorldPos.x < -480.0) {                          // turquoise shallows and breaking waves on the west beach
+      float z = vWorldPos.z;
+      float coast = -600.0 + sin(z*0.021)*14.0*smoothstep(0.0,1.0,(abs(z+260.0)-60.0)/80.0)*smoothstep(0.0,1.0,(abs(z+80.0)-20.0)/60.0);
+      float out_ = coast - vWorldPos.x - 16.8;           // metres out from the water line
+      float ripple = sin(out_*1.7 + z*0.35 + uTime*2.0) * sin(z*0.51 - uTime*1.3 + out_*0.4);
+      vec3 clear = mix(vec3(0.30,0.66,0.60), vec3(0.02,0.46,0.55), smoothstep(0.0, 18.0, out_)) + ripple*0.035;
+      baseColor = mix(clear, baseColor, smoothstep(10.0, 65.0, out_));
+      float wobble = sin(z*0.31 + uTime*0.7)*0.9 + sin(z*0.87 - uTime*1.1)*0.45;
+      float edge = 1.0 - smoothstep(0.3, 1.6, out_ + wobble*0.6);
+      float roll = fract(uTime*0.16 + sin(z*0.045)*0.35);
+      float wave = (1.0 - smoothstep(0.0, 1.1, abs(out_ + wobble - (1.0-roll)*15.0))) * roll;
+      baseColor = mix(baseColor, foam, clamp(edge*0.9 + wave*0.8, 0.0, 1.0) * (0.75 + 0.25*ripple));
+    }
     // Approximate normal perturbation for specular shimmer
     N = normalize(vec3(cos(vWorldPos.x * 0.12 + uTime * 1.6) * 0.12, 1.0, cos(vWorldPos.z * 0.16 - uTime * 1.2) * 0.12));
     specPow = 128.0;
@@ -1249,6 +1263,28 @@ void main() {
   if (abs(vMaterial - 7.0) < 0.3) {
     vec3 s = texture2D(uSandTex, vWorldPos.xz / 8.0).rgb;
     baseColor = s * 0.86;
+  }
+
+  // west shore: sand near the sea, fading unevenly into grass (20); village paths (21)
+  if (abs(vMaterial - 20.0) < 0.3) {
+    float z = vWorldPos.z;
+    float coast = -600.0 + sin(z*0.021)*14.0*smoothstep(0.0,1.0,(abs(z+260.0)-60.0)/80.0)*smoothstep(0.0,1.0,(abs(z+80.0)-20.0)/60.0);
+    float d = vWorldPos.x - coast;                       // metres inland; the water line is near -17
+    float n1 = texture2D(uSandTex, vWorldPos.xz / 37.0).r, n2 = texture2D(uRockTex, vWorldPos.xz / 9.0).r;
+    float grain = texture2D(uSandTex, vWorldPos.xz / 2.3).g;
+    float ripple = sin(d*2.6 + sin(z*0.23)*2.0 + n2*5.0);
+    vec3 sand = vec3(0.71, 0.57, 0.39) * (0.86 + grain*0.28 + (n1-0.5)*0.22 + ripple*0.028);
+    float wet = 1.0 - smoothstep(-13.0, -8.0, d + (n1-0.5)*4.0 + sin(uTime*0.9 + z*0.08)*0.8);
+    sand = mix(sand, sand*vec3(0.66,0.62,0.56), wet);
+    vec3 g = texture2D(uGrassTex, vWorldPos.xz / 4.5).rgb;
+    float big = texture2D(uGrassTex, vWorldPos.zx / 61.0).g;
+    g *= vec3(0.78, 0.98, 0.72) * (0.74 + big*0.8);
+    float toGrass = smoothstep(37.0, 44.0, d + (n2-0.5)*16.0 + (n1-0.5)*14.0);
+    baseColor = mix(sand, g, toGrass);
+    specStr = mix(0.04 + wet*0.35, 0.02, toGrass); specPow = 48.0;
+  }
+  if (abs(vMaterial - 21.0) < 0.3) {
+    baseColor = vColor * (0.6 + texture2D(uSandTex, vWorldPos.xz / 3.0).g * 0.75);
   }
 
   // Mountain terrain (8)
@@ -1750,7 +1786,8 @@ function buildLand(){
     if (hi < -2) continue;                                            // open sea
     const cx = x0+step/2, cz = z0+step/2;
     let mat = 11, col = GRASS;
-    if (cx < getCoastX(cz) + 42 || cx > eastCoast(cz) - 22 || lo < -.05) { mat = 7; col = SAND; }
+    if (cx < getCoastX(cz) + 75 && cz > -445) { mat = 20; col = SAND; }
+    else if (cx < getCoastX(cz) + 42 || cx > eastCoast(cz) - 22 || lo < -.05) { mat = 7; col = SAND; }
     else if (hi > 1) { mat = 8; col = GRASS; }
     if (cz > 362 && cx > -562 && cx < 322) { mat = 12; col = [.55,.55,.53]; if (lo < -.05) continue; }
     else if (cz > 214 && cz < 352 && cx > -250 && cx < 50) { mat = 12; col = [.62,.6,.55]; }
@@ -1832,29 +1869,109 @@ function buildVillageEdge(){
 
 // ---------- 3 beach ----------
 function buildBeach(){
-  for (let z = -640; z < 340; z += 13){
-    if (z > -310 && z < -205) continue;
-    if (Math.abs(z+80) < 30) continue;
-    const c = getCoastX(z);
-    palm(c + 30 + rw()*26, z + rw()*8);
-    if (rw() < .35) palm(c + 48 + rw()*20, z + rw()*8);
+  const WOOD = [.55,.40,.25], DARK = [.34,.23,.14], WHITE = [.93,.92,.88], CLOTH = [[.91,.35,.05],[.90,.20,.24],[.98,.76,.18],[.07,.55,.66],[.93,.45,.62]];
+  // the village, the big pier and the spot the map sends you to stay open
+  const busy = z => (z > -306 && z < -214) || Math.abs(z+80) < 15;
+  const tri = (a, b, c, col, mat) => { quad(a, b, c, c, col, mat); quad(c, b, a, a, col, mat); };
+  const umbrella = (x, z, col) => {
+    BOX(x, 1.15, z, .09, 2.3, .09, WHITE);
+    for (let i = 0; i < 8; i++){
+      const a = i/8*Math.PI*2, b = (i+1)/8*Math.PI*2;
+      tri([x+Math.cos(a)*1.8, 1.95, z+Math.sin(a)*1.8], [x, 2.65, z], [x+Math.cos(b)*1.8, 1.95, z+Math.sin(b)*1.8], i%2 ? WHITE : col, 0.55);
+    }
+  };
+  const lounger = (x, z, col) => {
+    for (const dx of [-.8,.8]) for (const dz of [-.3,.3]) BOX(x+dx, .18, z+dz, .1, .36, .1, DARK, 16);
+    BOX(x, .4, z, 1.9, .1, .75, col);
+    quad([x+.6,.45,z+.37], [x+1.25,1.0,z+.37], [x+1.25,1.0,z-.37], [x+.6,.45,z-.37], col, 0.55);
+    quad([x+.6,.45,z-.37], [x+1.25,1.0,z-.37], [x+1.25,1.0,z+.37], [x+.6,.45,z+.37], col, 0.55);
+  };
+  const surfboard = (x, z, col) => {
+    const P = [[x,0,z-.14],[x,.5,z-.34],[x,1.6,z-.3],[x,2.25,z],[x,1.6,z+.3],[x,.5,z+.34],[x,0,z+.14]];
+    for (let i = 1; i < P.length-1; i++) tri(P[0], P[i], P[i+1], col, 0.55);
+    BOX(x+.02, 1.2, z, .03, 1.9, .07, WHITE);
+  };
+  const tuft = (x, z) => {
+    for (let i = 0; i < 6; i++){
+      const a = rw()*6.28, r = rw()*.8, px = x+Math.cos(a)*r, pz = z+Math.sin(a)*r, h = .35 + rw()*.55;
+      tri([px-.07,0,pz], [px+(rw()-.5)*.5, h, pz+(rw()-.5)*.5], [px+.07,0,pz], rw() < .5 ? [.30,.52,.18] : [.52,.62,.24], 18);
+    }
+  };
+  const lifeguard = (x, z) => {
+    for (const dx of [-1.3,1.3]) for (const dz of [-1.3,1.3]) BOX(x+dx, 1.2, z+dz, .2, 2.4, .2, WHITE);
+    BOX(x, 2.45, z, 3.4, .2, 3.4, WOOD, 16);
+    BOX(x+.4, 3.55, z, 2.2, 2, 2.6, [.86,.22,.2]); BOX(x-.72, 3.7, z, .06, .9, 1.5, [.2,.35,.45]);
+    cone(x+.4, 4.55, z, 2.4, 1.1, WHITE, 0.55, 4);
+    for (let i = 0; i < 6; i++) BOX(x-1.9-i*.35, 2.25-i*.4, z, .34, .1, 1.1, WOOD, 16);
+    addCollider(x, z, 3, 3, 0, 4.6, 'building');
+  };
+  const driftwood = (x, z, a) => { for (let i = 0; i < 5; i++) BOX(x+Math.cos(a)*i*.55, .16, z+Math.sin(a)*i*.55, .62, .28-i*.02, .34, [.55,.47,.38], 16); };
+  const lamp = (x, z) => { BOX(x, 1.5, z, .14, 3, .14, DARK, 16); BOX(x, 3.15, z, .42, .42, .42, [1,.45,.2], 2.0); };
+
+  for (let z = -640; z < 345; z += 9){
+    const c = getCoastX(z), open = !busy(z);
+    // palm groves behind the sand and grass where the sand ends
+    if (open){
+      if (rw() < .75) palm(c + 40 + rw()*9, z + rw()*8);
+      if (rw() < .5) palm(c + 49 + rw()*16, z + rw()*8);
+      for (let i = 0; i < 3; i++) tuft(c + 33 + rw()*14, z + rw()*9);
+    }
+    // shells and small stones along the water
+    for (let i = 0; i < 3; i++) BOX(c - 8 + rw()*14, -.02 + getTerrainHeight(c, z), z + rw()*9, .14, .06, .12, rw() < .5 ? WHITE : [.62,.55,.48]);
   }
-  const COL = [[.91,.35,.05],[.94,.24,.24],[.98,.8,.2],[.1,.5,.85],[.9,.9,.92]];
-  for (let i = 0; i < 70; i++){
-    const z = -40 + rw()*360, x = getCoastX(z) + 7 + rw()*19, col = pickW(COL);
-    BOX(x, .9, z, .1, 2.2, .1, [.85,.85,.85]);
-    cone(x, 1.8, z, 1.7, .8, col, 0.55, 8);
-    BOX(x+1.1, .08, z+.4, .9, .1, 2, pickW(COL));
+  // boardwalk with lamps along the top of the beach
+  for (let z = -200; z < 336; z += 3){
+    if (busy(z)) continue;
+    const c = getCoastX(z) + 30, d = getCoastX(z+3) + 30;
+    quad([c-1.6,.06,z], [c-1.6,.06,z+2.96], [c+1.6,.06,z+2.96], [c+1.6,.06,z], (z/3 & 1) ? WOOD : [.50,.36,.22], 16);
+    if (((z+200)/3) % 8 === 0){ lamp(d - 1.9, z+3); addCollider(d - 1.9, z+3, .3, .3, 0, 3, 'prop'); }
   }
-  putModel('lake-house', -548, 60, -Math.PI/2, 1);
+  // sunbathing spots
+  for (const z of [-200,-172,-146,-52,-26,4,34,92,124,158,196,232,268,306]){
+    const c = getCoastX(z), col = pickW(CLOTH);
+    for (const [dx, dz] of [[2,0],[9,6]]){
+      const x = c + 5 + dx + rw()*3, pz = z + dz + rw()*3;
+      if (busy(pz)) continue;
+      umbrella(x, pz, col); lounger(x + .2, pz + 1.3, col); if (rw() < .6) lounger(x + .2, pz - 1.3, WHITE);
+      BOX(x - 1.6, .03, pz + .4, 1.9, .05, 1, pickW(CLOTH));
+      addCollider(x, pz, .25, .25, 0, 2.3, 'prop');
+    }
+  }
+  for (const z of [-185,-60,110,250]) lifeguard(getCoastX(z) + 17, z);
+  for (const [z,n] of [[-158,4],[20,5],[142,3],[285,4]]) for (let i = 0; i < n; i++) surfboard(getCoastX(z) + 24, z + i*1.1, CLOTH[i % CLOTH.length]);
+  // beach bars
+  for (const z of [-128,62,214]){
+    const x = getCoastX(z) + 24;
+    putModel('stall-red', x, z, Math.PI/2, 1.5, 'prop'); putModel('stall-green', x, z + 7, Math.PI/2, 1.5, 'prop');
+    for (let i = 0; i < 4; i++){ const px = x - 5 - (i%2)*2.5, pz = z + i*2.6; BOX(px, .38, pz, .16, .76, .16, DARK, 16); BOX(px, .8, pz, 1.1, .1, 1.1, WOOD, 16); addCollider(px, pz, 1, 1, 0, .85, 'prop'); }
+    putModel('lantern', x + 1, z - 5, 0, 1, 'prop', .5);
+  }
+  // camp fire with logs to sit on
+  { const x = getCoastX(40) + 22, z = 40;
+    for (let i = 0; i < 8; i++){ const a = i/8*6.28; BOX(x+Math.cos(a)*.9, .14, z+Math.sin(a)*.9, .35, .28, .35, [.45,.43,.4], 17); }
+    cone(x, .05, z, .5, 1.0, [1,.45,.08], 2.0, 6);
+    for (const s of [-1,1]) BOX(x, .25, z + s*2.3, 2.6, .5, .5, DARK, 16); }
+  // volleyball
+  { const x = getCoastX(180) + 16, z = 180;
+    for (const s of [-1,1]){ BOX(x, 1.3, z + s*4.5, .16, 2.6, .16, WHITE); addCollider(x, z + s*4.5, .3, .3, 0, 2.6, 'prop'); }
+    for (let y = 1.5; y <= 2.4; y += .3) BOX(x, y, z, .03, .03, 9, WHITE); for (let k = -4; k <= 4; k++) BOX(x, 1.95, z+k, .03, .9, .03, WHITE);
+    BOX(x+3, .25, z+1.5, .5, .5, .5, [.95,.85,.3]); }
+  // rocks at the water and driftwood
+  for (const z of [-420,-372,-338,-197,-112,-44,70,150,300,330]){
+    const x = getCoastX(z) - 9 + rw()*5;
+    PROPS.place(rw() < .5 ? 'rock-large' : 'rock-wide', x, getTerrainHeight(x, z) - .35, z, rw()*6.28, .8 + rw()*.9);
+  }
+  for (const z of [-390,-176,-100,-10,88,172,262]) driftwood(getCoastX(z) + 1 + rw()*4, z, rw()*6.28);
+
   // big wooden pier with a wider head
-  flat(-706, -588, -84, -76, .45, [.55,.4,.25], 16); flat(-692, -668, -104, -84, .45, [.55,.4,.25], 16); flat(-692, -668, -76, -56, .45, [.55,.4,.25], 16);
+  flat(-706, -588, -84, -76, .45, WOOD, 16); flat(-692, -668, -104, -84, .45, WOOD, 16); flat(-692, -668, -76, -56, .45, WOOD, 16);
   for (let x = -700; x < -596; x += 9) for (const s of [-3.6, 3.6]) {
-    BOX(x, -.8, -80+s, .5, 2.6, .5, [.34,.23,.14], 16); BOX(x, 1, -80+s, .2, 1.1, .2, [.4,.28,.17], 16);
+    BOX(x, -.8, -80+s, .5, 2.6, .5, DARK, 16); BOX(x, 1, -80+s, .2, 1.1, .2, [.4,.28,.17], 16);
+    BOX(x+4.5, 1.45, -80+s, 9, .1, .12, WOOD, 16);
     if (x < -692 || x > -668) addCollider(x+4.5, -80+s*1.1, 9, .35, 0, 1.8, 'prop');
   }
-  for (const [x,z] of [[-690,-102],[-670,-102],[-690,-58],[-670,-58]]) BOX(x, -.8, z, .6, 2.6, .6, [.34,.23,.14], 16);
-  for (const [x,z] of [[-650,-200],[-672,60],[-640,130],[-665,-380],[-655,250]]) boat(x, z, 8, pickW(COL));
+  for (const [x,z] of [[-690,-102],[-670,-102],[-690,-58],[-670,-58]]) BOX(x, -.8, z, .6, 2.6, .6, DARK, 16);
+  for (const [x,z] of [[-650,-200],[-672,60],[-640,130],[-665,-380],[-655,250]]) boat(x, z, 8, pickW(CLOTH));
 }
 function boat(x, z, l, col){
   BOX(x, -.1, z, l, 1, l*.34, col); BOX(x-l*.1, .8, z, l*.36, .9, l*.26, [.92,.92,.9]);
