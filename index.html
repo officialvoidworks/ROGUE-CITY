@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#071522">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Rogue City - LA Basin</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <div id="brand">ROGUE CITY<small>ISLAND 0.9</small></div>
+  <div id="area">Downtown LA</div>
+  <span id="tools">
+    <button id="mapbtn">MAP</button><button id="change">CHARACTER</button>
+    <button id="quality">GFX: HIGH</button>
+    <button id="settings">⚙</button>
+  </span>
+</div>
+<div id="joy"><div id="knob"></div></div>
+<div id="actions">
+  <button class="action" id="run">RUN</button>
+  <button class="action" id="jump">JUMP</button>
+</div>
+<div id="hint">Left stick: move · Drag screen: look · Hold RUN</div>
+<div id="select">Choose your character
+  <div>
+    <button id="pick-men" class="on">Men</button>
+    <button id="pick-women">Women</button>
+    <button id="play" disabled>Loading…</button>
+  </div>
+</div>
+<div id="mapview"><div id="mapbox"><canvas id="mapcv" width="600" height="600"></canvas><div id="maplist"></div><button id="mapclose">CLOSE</button></div></div>
+<div id="panel">
+  <h2>Settings</h2>
+  <label>Look sensitivity <input id="sens" type="range" min="0.5" max="3" step="0.1" value="1"></label>
+  <label>Haptics <input id="haptics" type="checkbox" checked></label>
+  <label>Audio <input id="audio" type="checkbox" checked></label>
+  <button id="closePanel">Close</button>
+</div>
+<div id="error" hidden></div>
+
+<script src="scripts/asset-loader.js"></script>
+<script src="assets/models/vehicles.js"></script>
+<script src="assets/models/trees.js"></script>
+<script src="assets/models/buildings.js"></script>
+<script src="assets/models/village-kit.js"></script>
+<script src="assets/textures/ground-textures.js"></script>
+<script src="scripts/props.js"></script>
+<script src="assets/models/characters/men.js"></script>
+<script src="assets/animations/men-animations.js"></script>
+<script src="assets/models/characters/women.js"></script>
+<script src="assets/animations/women-animations.js"></script>
+<script src="scripts/engine.js"></script>
+<script src="scripts/world.js"></script>
+<script src="scripts/vehicles.js"></script>
+<script src="scripts/player.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
